@@ -139,6 +139,33 @@ function alerts($: any, limits: Limit[], isQuiet: boolean) {
   }
 }
 
+// Turn forecast: the main turn's own burn rate since it started, projected forward.
+// Toasts once per turn per window when that rate would fill the window before it
+// resets and within FORECAST_MS (shortcut: linear on whole-point readings, so it
+// stays silent until a turn has moved a window by at least one point).
+const FORECAST_MS = 60 * 60e3
+let turn: { at: number; pct: Record<string, number>; warned: Set<string> } | undefined
+
+function forecast(startPct: number, pct: number, elapsedMs: number, leftMs: number) {
+  const delta = pct - startPct
+  if (delta < 1 || elapsedMs < 60e3 || pct >= 100) return undefined
+  const toFull = ((100 - pct) / delta) * elapsedMs
+  return toFull < leftMs && toFull < FORECAST_MS ? toFull : undefined
+}
+
+function predict($: any, limits: Limit[], now: number) {
+  if (!turn) return
+  for (const l of limits) {
+    const w = WINDOWS[l.kind]
+    const start = turn.pct[l.kind]
+    if (!w || start === undefined || turn.warned.has(l.kind)) continue
+    const toFull = forecast(start, l.percentUsed, now - turn.at, Date.parse(l.resetsAt ?? '') - now)
+    if (toFull === undefined) continue
+    turn.warned.add(l.kind)
+    $.ui.toast(`This task may hit the ${w.name} limit in ~${dur(toFull)} at its current pace (now ${l.percentUsed}%)`)
+  }
+}
+
 // Cache keep-alive: a fork over the session's own transcript re-reads the cached
 // prefix, which renews its 1h lifetime. Each ping bills one cache read of the whole
 // context plus a one-word reply.
@@ -178,17 +205,25 @@ export const register: Register = on => {
     setKeepWarm($, await read($, keepWarm))
     // Redraw each minute so session time and countdowns follow the clock.
     $.clock.every(60e3, () => $.ui.invalidate('ui.render'))
-    void $.ui.open({ id: PANE, title: 'Usage' })
+    // Older builds may refuse backgroundColor: open again without it.
+    void $.ui.open({ id: PANE, title: 'Usage', backgroundColor: 'transparent' }).catch(() => $.ui.open({ id: PANE, title: 'Usage' }))
+    return next(e)
+  })
+
+  on('turn.start', async ($, e, next) => {
+    if (e.agentId === undefined) turn = { at: await $.clock.now(), pct: { ...lastPct }, warned: new Set() }
     return next(e)
   })
 
   on('session.measure', async ($, e, next) => {
     await refresh($, e)
+    predict($, e.rateLimits, await $.clock.now())
     alerts($, e.rateLimits, false)
     return next(e)
   })
 
   on('turn.complete', async ($, e, next) => {
+    if ((e as any).agentId === undefined) turn = undefined
     lastTurnAt = await $.clock.now()
     await update($, pings, () => 0)
     return next(e)
