@@ -13,14 +13,14 @@ The images are mockups, not screenshots.
 - Session time and estimated session cost
 - Session (5h) and weekly limits: percent used, time to reset, pace hint and projected hit time
 - Toasts at 80% and 90% of a limit, and when a window resets
-- A toast when the running task, at its pace so far, would hit a limit within the hour
+- A Task forecast section at the bottom: whether the running task, at its pace so far, would hit a limit within the hour
 - A transparent pane background on Claude Code versions that support it
 
 Limits need a Claude subscription login; on an API key the tab says "No subscription limits yet."
 
 ## Task limit forecast
 
-When a turn starts, the plugin notes the session (5h) and weekly percentages. Each time Claude Code reports a new reading during the turn, it divides how far the task has moved each limit by the time it has run, and projects that pace forward. If the limit would fill before it resets and within the next hour, you get one toast per limit per turn, e.g. *"This task may hit the Session (5h) limit in ~25m at its current pace (now 72%)"*. It needs at least a one-point move and a minute of runtime, and assumes the pace holds steady.
+When a turn starts, the plugin notes the session (5h) and weekly percentages. Each time Claude Code reports a new reading during the turn, it divides how far the task has moved each limit by the time it has run, and projects that pace forward. If a limit would fill before it resets and within the next hour, the **Task forecast** section at the bottom of the pane shows it in red, e.g. *"Session (5h): full in ~25m at this pace (72% now)"*; otherwise it says no limit is in reach. The last task's result stays until the next one starts. It needs at least a one-point move and a minute of runtime, and assumes the pace holds steady.
 
 ## Cache keep-alive
 

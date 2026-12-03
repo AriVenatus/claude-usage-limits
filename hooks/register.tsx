@@ -140,11 +140,13 @@ function alerts($: any, limits: Limit[], isQuiet: boolean) {
 }
 
 // Turn forecast: the main turn's own burn rate since it started, projected forward.
-// Toasts once per turn per window when that rate would fill the window before it
-// resets and within FORECAST_MS (shortcut: linear on whole-point readings, so it
-// stays silent until a turn has moved a window by at least one point).
+// Shown in the pane when that rate would fill a window before it resets and within
+// FORECAST_MS (shortcut: linear on whole-point readings, so it stays silent until a
+// turn has moved a window by at least one point). Kept until the next turn starts.
 const FORECAST_MS = 60 * 60e3
-let turn: { at: number; pct: Record<string, number>; warned: Set<string> } | undefined
+let turn:
+  | { at: number; pct: Record<string, number>; isRunning: boolean; hits: Record<string, { hitAt: number; pct: number }> }
+  | undefined
 
 function forecast(startPct: number, pct: number, elapsedMs: number, leftMs: number) {
   const delta = pct - startPct
@@ -154,16 +156,43 @@ function forecast(startPct: number, pct: number, elapsedMs: number, leftMs: numb
 }
 
 function predict($: any, limits: Limit[], now: number) {
-  if (!turn) return
+  if (!turn?.isRunning) return
   for (const l of limits) {
-    const w = WINDOWS[l.kind]
     const start = turn.pct[l.kind]
-    if (!w || start === undefined || turn.warned.has(l.kind)) continue
+    if (!WINDOWS[l.kind] || start === undefined) continue
     const toFull = forecast(start, l.percentUsed, now - turn.at, Date.parse(l.resetsAt ?? '') - now)
-    if (toFull === undefined) continue
-    turn.warned.add(l.kind)
-    $.ui.toast(`This task may hit the ${w.name} limit in ~${dur(toFull)} at its current pace (now ${l.percentUsed}%)`)
+    if (toFull === undefined) delete turn.hits[l.kind]
+    else turn.hits[l.kind] = { hitAt: now + toFull, pct: l.percentUsed }
   }
+  $.ui.invalidate('ui.render')
+}
+
+function forecastView({ Box, Text }: any) {
+  const hits = Object.entries(turn?.hits ?? {})
+  return (
+    <Box flexDirection="column" marginTop={1}>
+      <Text bold color="cyan">Task forecast</Text>
+      {!turn ? (
+        <Text dimColor>No task yet</Text>
+      ) : hits.length === 0 ? (
+        <Text color={turn.isRunning ? 'green' : undefined} dimColor={!turn.isRunning}>
+          {turn.isRunning ? 'No limit in reach at this pace' : 'Last task: no limit in reach'}
+        </Text>
+      ) : (
+        hits.map(([kind, h]) =>
+          turn!.isRunning ? (
+            <Text key={kind} color="red">
+              {WINDOWS[kind]!.name}: full in ~{dur(h.hitAt - Date.now())} at this pace ({h.pct}% now)
+            </Text>
+          ) : (
+            <Text key={kind} dimColor>
+              Last task was on pace to fill {WINDOWS[kind]!.name} ({h.pct}% at last reading)
+            </Text>
+          ),
+        )
+      )}
+    </Box>
+  )
 }
 
 // Cache keep-alive: a fork over the session's own transcript re-reads the cached
@@ -211,7 +240,10 @@ export const register: Register = on => {
   })
 
   on('turn.start', async ($, e, next) => {
-    if (e.agentId === undefined) turn = { at: await $.clock.now(), pct: { ...lastPct }, warned: new Set() }
+    if (e.agentId === undefined) {
+      turn = { at: await $.clock.now(), pct: { ...lastPct }, isRunning: true, hits: {} }
+      $.ui.invalidate('ui.render')
+    }
     return next(e)
   })
 
@@ -223,7 +255,10 @@ export const register: Register = on => {
   })
 
   on('turn.complete', async ($, e, next) => {
-    if ((e as any).agentId === undefined) turn = undefined
+    if ((e as any).agentId === undefined && turn) {
+      turn.isRunning = false
+      $.ui.invalidate('ui.render')
+    }
     lastTurnAt = await $.clock.now()
     await update($, pings, () => 0)
     return next(e)
@@ -290,6 +325,7 @@ export const register: Register = on => {
             }}
           />
         </Box>
+        {forecastView({ Box, Text })}
       </Box>
     )
   })
