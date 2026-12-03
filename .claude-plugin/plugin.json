@@ -1,6 +1,6 @@
 {
   "name": "usage-limits",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "description": "Usage tab in the file-tree panel: context, cost, session time, 5h and weekly limits with pace, alerts and cache keep-alive",
   "types": "./types/index.d.ts",
   "license": "MIT",
