@@ -1,33 +1,45 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="470" height="698" viewBox="0 0 470 698" font-family="monospace" font-size="15">
-<rect width="470" height="698" rx="8" fill="#262626"/>
-<text x="16" y="28" fill="#00b4d8" font-weight="bold" xml:space="preserve">Context</text>
-<rect x="16" y="38" width="120" height="14" fill="#3a3a3a"/><rect x="16" y="38" width="13" height="14" fill="#5fb88a"/>
-<text x="148" y="50" fill="#e6e6e6" xml:space="preserve">11% used · 108.0K / 1,000,000</text>
-<text y="82" font-size="15" xml:space="preserve"><tspan x="16" fill="#a78bfa">■ System prompt          </tspan><tspan fill="#e6e6e6">   6.2K      0.6%</tspan></text>
-<text y="102" font-size="15" xml:space="preserve"><tspan x="16" fill="#60a5fa">■ System tools           </tspan><tspan fill="#e6e6e6">  14.8K      1.5%</tspan></text>
-<text y="122" font-size="15" xml:space="preserve"><tspan x="16" fill="#f59e0b">■ MCP tools              </tspan><tspan fill="#e6e6e6">   9.1K      0.9%</tspan></text>
-<text y="142" font-size="15" xml:space="preserve"><tspan x="16" fill="#34d399">■ Memory files           </tspan><tspan fill="#e6e6e6">   3.4K      0.3%</tspan></text>
-<text y="162" font-size="15" xml:space="preserve"><tspan x="16" fill="#f472b6">■ Skills                 </tspan><tspan fill="#e6e6e6">   5.2K      0.5%</tspan></text>
-<text y="182" font-size="15" xml:space="preserve"><tspan x="16" fill="#5fb88a">■ Messages               </tspan><tspan fill="#e6e6e6">  69.3K      6.9%</tspan></text>
-<text y="214" font-size="15" xml:space="preserve"><tspan x="16" fill="#8a8a8a">■ Autocompact buffer     </tspan><tspan fill="#e6e6e6">  33.0K      3.3%</tspan></text>
-<text y="234" font-size="15" xml:space="preserve"><tspan x="16" fill="#6b7280">■ Free space             </tspan><tspan fill="#e6e6e6"> 859.0K     85.9%</tspan></text>
-<text y="266" font-size="15" xml:space="preserve"><tspan x="16" fill="#8a8a8a">■ Deferred tools         </tspan><tspan fill="#8a8a8a">  12.4K         —</tspan></text>
-<text x="16" y="298" fill="#e6e6e6" xml:space="preserve">&gt; MCP tools  14</text>
-<text x="16" y="318" fill="#e6e6e6" xml:space="preserve">&gt; Memory files  3</text>
-<text x="16" y="354" fill="#00b4d8" font-weight="bold" xml:space="preserve">Session time</text>
-<text x="16" y="374" fill="#e6e6e6" xml:space="preserve">1h 12m</text>
-<text x="16" y="410" fill="#00b4d8" font-weight="bold" xml:space="preserve">Session cost</text>
-<text x="16" y="430" fill="#e6e6e6" xml:space="preserve">$1.17 (estimate)</text>
-<text x="16" y="466" fill="#00b4d8" font-weight="bold" xml:space="preserve">Session (5h)</text>
-<rect x="16" y="476" width="120" height="14" fill="#3a3a3a"/><rect x="16" y="476" width="37" height="14" fill="#5fb88a"/>
-<text x="148" y="488" fill="#e6e6e6" xml:space="preserve">31%</text>
-<text x="16" y="510" fill="#8a8a8a" xml:space="preserve">resets in 0h 24m</text>
-<text x="16" y="530" fill="#e6e6e6" xml:space="preserve">under pace</text>
-<text x="16" y="550" fill="#5fb88a" xml:space="preserve">safe until reset</text>
-<text x="16" y="586" fill="#00b4d8" font-weight="bold" xml:space="preserve">Weekly</text>
-<rect x="16" y="596" width="120" height="14" fill="#3a3a3a"/><rect x="16" y="596" width="7" height="14" fill="#5fb88a"/>
-<text x="148" y="608" fill="#e6e6e6" xml:space="preserve">6%</text>
-<text x="16" y="630" fill="#8a8a8a" xml:space="preserve">resets in 4d 12h</text>
-<text x="16" y="650" fill="#e6e6e6" xml:space="preserve">under pace</text>
-<text x="16" y="670" fill="#5fb88a" xml:space="preserve">safe until reset</text>
+<svg xmlns="http://www.w3.org/2000/svg" width="470" height="956" viewBox="0 0 470 956" font-family="monospace" font-size="15">
+<rect width="470" height="956" rx="8" fill="#262626"/>
+<text x="16" y="28" fill="#e6e6e6" xml:space="preserve"><tspan font-weight="bold" fill="#ffc107">Fable 5.2</tspan><tspan fill="#8a8a8a"> · effort </tspan><tspan fill="#ff6b80">xhigh</tspan><tspan fill="#d0b4ff" font-weight="bold"> · ultracode</tspan></text>
+<text x="16" y="48" fill="#5fb88a" xml:space="preserve">cache warm · expires in 0h 42m</text>
+<text x="16" y="84" fill="#00b4d8" font-weight="bold" xml:space="preserve">Context</text>
+<rect x="16" y="94" width="120" height="14" fill="#3a3a3a"/><rect x="16" y="94" width="13" height="14" fill="#5fb88a"/>
+<text x="148" y="106" fill="#e6e6e6" xml:space="preserve">11% used · 108.0K / 1,000,000</text>
+<text y="138" xml:space="preserve"><tspan x="16" fill="#a78bfa">■ System prompt          </tspan><tspan fill="#e6e6e6">   6.2K      0.6%</tspan></text>
+<text y="158" xml:space="preserve"><tspan x="16" fill="#60a5fa">■ System tools           </tspan><tspan fill="#e6e6e6">  14.8K      1.5%</tspan></text>
+<text y="178" xml:space="preserve"><tspan x="16" fill="#f59e0b">■ MCP tools              </tspan><tspan fill="#e6e6e6">   9.1K      0.9%</tspan></text>
+<text y="198" xml:space="preserve"><tspan x="16" fill="#34d399">■ Memory files           </tspan><tspan fill="#e6e6e6">   3.4K      0.3%</tspan></text>
+<text y="218" xml:space="preserve"><tspan x="16" fill="#f472b6">■ Skills                 </tspan><tspan fill="#e6e6e6">   5.2K      0.5%</tspan></text>
+<text y="238" xml:space="preserve"><tspan x="16" fill="#5fb88a">■ Messages               </tspan><tspan fill="#e6e6e6">  69.3K      6.9%</tspan></text>
+<text y="270" xml:space="preserve"><tspan x="16" fill="#8a8a8a">■ Autocompact buffer     </tspan><tspan fill="#e6e6e6">  33.0K      3.3%</tspan></text>
+<text y="290" xml:space="preserve"><tspan x="16" fill="#6b7280">■ Free space             </tspan><tspan fill="#e6e6e6"> 859.0K     85.9%</tspan></text>
+<text y="322" xml:space="preserve"><tspan x="16" fill="#8a8a8a">■ Deferred tools         </tspan><tspan fill="#8a8a8a">  12.4K         —</tspan></text>
+<text x="16" y="354" fill="#e6e6e6" xml:space="preserve">&gt; MCP tools  14</text>
+<text x="16" y="374" fill="#e6e6e6" xml:space="preserve">&gt; Memory files  3</text>
+<text x="16" y="410" fill="#00b4d8" font-weight="bold" xml:space="preserve">Session time</text>
+<text x="16" y="430" fill="#e6e6e6" xml:space="preserve">1h 12m</text>
+<text x="16" y="466" fill="#00b4d8" font-weight="bold" xml:space="preserve">Session cost</text>
+<text x="16" y="486" fill="#e6e6e6" xml:space="preserve">$1.17 (estimate)</text>
+<text x="16" y="522" fill="#00b4d8" font-weight="bold" xml:space="preserve">Session (5h)</text>
+<rect x="16" y="532" width="120" height="14" fill="#3a3a3a"/><rect x="16" y="532" width="37" height="14" fill="#5fb88a"/>
+<text x="148" y="544" fill="#e6e6e6" xml:space="preserve">31%</text>
+<text x="16" y="564" fill="#8a8a8a" xml:space="preserve">resets in 0h 24m</text>
+<text x="16" y="584" fill="#e6e6e6" xml:space="preserve">under pace</text>
+<text x="16" y="604" fill="#5fb88a" xml:space="preserve">safe until reset</text>
+<text x="16" y="640" fill="#00b4d8" font-weight="bold" xml:space="preserve">Weekly</text>
+<rect x="16" y="650" width="120" height="14" fill="#3a3a3a"/><rect x="16" y="650" width="7" height="14" fill="#5fb88a"/>
+<text x="148" y="662" fill="#e6e6e6" xml:space="preserve">6%</text>
+<text x="16" y="682" fill="#8a8a8a" xml:space="preserve">resets in 4d 12h</text>
+<text x="16" y="702" fill="#e6e6e6" xml:space="preserve">under pace</text>
+<text x="16" y="722" fill="#5fb88a" xml:space="preserve">safe until reset</text>
+<text x="16" y="742" fill="#e6e6e6" xml:space="preserve"><tspan fill="#8a8a8a">last 7 days </tspan><tspan fill="#00b4d8">▂▅▃█▁▂▃</tspan><tspan fill="#8a8a8a"> +1% today</tspan></text>
+<text x="16" y="778" fill="#00b4d8" font-weight="bold" xml:space="preserve">Fable limit</text>
+<rect x="16" y="788" width="120" height="14" fill="#3a3a3a"/><rect x="16" y="788" width="5" height="14" fill="#5fb88a"/>
+<text x="148" y="800" fill="#e6e6e6" xml:space="preserve">4%</text>
+<text x="16" y="820" fill="#8a8a8a" xml:space="preserve">50% of the weekly limit</text>
+<text x="16" y="840" fill="#8a8a8a" xml:space="preserve">resets in 4d 12h</text>
+<text x="16" y="860" fill="#e6e6e6" xml:space="preserve">under pace</text>
+<text x="16" y="880" fill="#5fb88a" xml:space="preserve">safe until reset</text>
+<text x="16" y="916" fill="#00b4d8" font-weight="bold" xml:space="preserve">Task forecast</text>
+<text x="16" y="936" fill="#5fb88a" xml:space="preserve">No limit in reach at this pace</text>
 </svg>

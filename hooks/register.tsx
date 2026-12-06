@@ -16,6 +16,10 @@ const WINDOWS: Record<string, { name: string; ms: number }> = {
   seven_day: { name: 'Weekly', ms: 7 * 86400e3 },
 }
 
+// A model-scoped weekly limit (Fable) has kind `scoped:<model>`.
+const win = (kind: string) =>
+  WINDOWS[kind] ?? (kind.startsWith('scoped:') ? { name: `${kind.slice(7)} limit`, ms: WINDOWS.seven_day!.ms } : undefined)
+
 const dur = (ms: number) => {
   const m = Math.max(0, Math.round(ms / 60000))
   return m >= 1440 ? `${Math.floor(m / 1440)}d ${Math.floor((m % 1440) / 60)}h` : `${Math.floor(m / 60)}h ${m % 60}m`
@@ -42,6 +46,85 @@ const pace = (percent: number, resetsAt: string | undefined, windowMs: number) =
     isHot: toFull < left,
   }
 }
+
+// Header: model and effort as the last main-loop request carried them (turn.step),
+// seeded from settings; ultracode from the engine's own reminders and /effort.
+const ULTRA = '#d0b4ff' // the engine's own ultracode purple
+// Theme keys, so the colours follow the person's Claude Code theme (light, dark, ...).
+const MODEL_COLOR: Record<string, string> = { Opus: 'claude', Sonnet: 'ide', Haiku: 'success', Fable: 'warning', Mythos: 'error' }
+// Effort as a heat scale, cool to hot.
+const EFFORT_COLOR: Record<string, string> = { low: 'success', medium: 'ide', high: 'warning', xhigh: 'error', max: 'bashBorder' }
+const LEVELS = ['low', 'medium', 'high', 'xhigh', 'max', 'auto']
+const head: { model?: string; effort?: string | number; isUltraSession: boolean; isUltraTurn: boolean } = {
+  isUltraSession: false,
+  isUltraTurn: false,
+}
+// claude-opus-5-5 -> Opus 5.5, claude-haiku-4-5-20251001 -> Haiku 4.5, opus[1m] -> Opus
+const modelName = (id: string) => {
+  const [fam = id, ...ver] = id.replace(/^claude-/, '').replace(/\[.*$/, '').replace(/-\d{8}$/, '').split('-')
+  return fam.charAt(0).toUpperCase() + fam.slice(1) + (ver.length ? ` ${ver.join('.')}` : '')
+}
+
+async function readHead($: any) {
+  const model = await $.session.model()
+  const s = await $.settings.read()
+  head.model = model
+  head.effort = s.modelSettings?.[model]?.effortLevel ?? s.effortLevel
+  if (s.ultracode === true) head.isUltraSession = true
+  $.ui.invalidate('ui.render')
+}
+
+// Model-scoped weekly limits (Fable on Max and Ultra) are not in the status line's
+// rateLimits, so they come from the same endpoint /usage reads, at most once a minute.
+const USAGE_URL = 'https://api.anthropic.com/api/oauth/usage'
+let scoped: Limit[] = []
+const share: Record<string, number> = {} // scoped kind -> its allowance as % of the weekly limit
+let scopedAt = 0
+let isScopedSeen = false // the first reading only seeds the alerts
+let plan: string | undefined
+
+async function fetchScoped($: any) {
+  const now = await $.clock.now()
+  if (now - scopedAt < 60e3) return
+  scopedAt = now
+  try {
+    const auth = await $.session.authorize()
+    if (auth?.kind !== 'bearer') return
+    const r = await $.http.fetch(USAGE_URL, { auth: auth.handle, headers: { 'anthropic-beta': 'oauth-2025-04-20' } })
+    if (!r.ok) return
+    const body = JSON.parse(r.text)
+    // weekly_scoped_shares points into limits[] by index.
+    for (const sh of body.weekly_scoped_shares ?? []) {
+      const l = body.limits?.[sh.limit_index]
+      const name = l?.scope?.model?.display_name
+      if (name && typeof sh.allowance_percent_of_weekly === 'number') share[`scoped:${name}`] = sh.allowance_percent_of_weekly
+    }
+    scoped = (body.limits ?? [])
+      .filter((l: any) => l.kind === 'weekly_scoped' && l.scope?.model?.display_name && typeof l.percent === 'number')
+      .map((l: any) => ({ kind: `scoped:${l.scope.model.display_name}`, percentUsed: l.percent, resetsAt: l.resets_at ?? undefined }))
+    if (hasScoped()) {
+      alerts($, scoped, !isScopedSeen)
+      predict($, scoped, now)
+      isScopedSeen = true
+    }
+    $.ui.invalidate('ui.render')
+  } catch {} // keep the last reading
+}
+
+// The plan (claude_max, ...) as the login record names it: ~/.claude.json, or
+// .claude.json inside CLAUDE_CONFIG_DIR. $.session.identity names it only for a pinned org.
+async function readPlan($: any) {
+  const root = (await $.session.info()).transcriptPath?.split(/[\\/]projects[\\/]/)[0]
+  if (!root) return
+  for (const p of [`${root}.json`, `${root}/.claude.json`]) {
+    try {
+      plan = JSON.parse(await $.fs.read(p)).oauthAccount?.organizationType
+      if (plan) return $.ui.invalidate('ui.render')
+    } catch {}
+  }
+}
+// Unknown plan: show whatever scoped limit the server reports.
+const hasScoped = () => plan === undefined || /max|ultra/i.test(plan)
 
 const tok = (n: number) =>
   n >= 1000 ? `${(n / 1000).toLocaleString('en-US', { minimumFractionDigits: 1, maximumFractionDigits: 1 })}K` : String(n)
@@ -104,7 +187,11 @@ function ctxView({ Box, Text, Button }: any, b: Breakdown, openKey: string, togg
   )
 }
 
+// The main conversation's prompt cache: { isWarm, expiresAt, ttl, recacheTokens }.
+let cache: { isWarm: boolean; expiresAt?: number; recacheTokens?: number } | undefined
+
 async function refresh($: any, u: any) {
+  if (u.promptCache) cache = u.promptCache
   const bd = await breakdown($)
   await update($, usage, prev => ({
     breakdown: bd ?? prev.breakdown,
@@ -117,22 +204,62 @@ async function refresh($: any, u: any) {
   }))
 }
 
+// Weekly history: the last weekly reading of each local day, 14 days, in $.store so it
+// outlives the session. Merged with the stored copy on write, so parallel sessions add up.
+// shortcut: days are stepped in 24h, so a DST night can skip or repeat one; fine for a sparkline.
+const HIST_KEY = 'weeklyHistory'
+let hist: Record<string, number> = {}
+const day = (ms: number) => {
+  const d = new Date(ms)
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+}
+
+async function record($: any, limits: Limit[]) {
+  const w = limits.find(l => l.kind === 'seven_day')
+  const k = day(Date.now())
+  if (!w || hist[k] === w.percentUsed) return
+  const stored = ((await $.store.get(HIST_KEY)) ?? {}) as Record<string, number>
+  hist = Object.fromEntries(Object.entries({ ...hist, ...stored, [k]: w.percentUsed }).sort().slice(-14))
+  await $.store.set(HIST_KEY, hist)
+  $.ui.invalidate('ui.render')
+}
+
+// Use per day for the last 7 days: the day's rise over the day before, or the
+// day's own value after a reset. A day with no reading counts as no use.
+function daily(now: number): number[] {
+  const out: number[] = []
+  let prev: number | undefined
+  for (let i = 7; i >= 0; i--) {
+    const p = hist[day(now - i * 86400e3)] ?? prev
+    if (i < 7) out.push(p === undefined || prev === undefined ? 0 : p >= prev ? p - prev : p)
+    prev = p
+  }
+  return out
+}
+const SPARK = '▁▂▃▄▅▆▇█'
+const spark = (xs: number[]) => {
+  const top = Math.max(...xs, 1)
+  return xs.map(x => SPARK[Math.min(7, Math.round((x / top) * 7))]).join('')
+}
+
 // Limit alerts: toast once per window when it passes 80 / 90 %, and when it resets.
 const seen = new Set<string>()
 const lastPct: Record<string, number> = {}
+const pctAt: Record<string, number> = {} // when each lastPct was read
 function alerts($: any, limits: Limit[], isQuiet: boolean) {
   for (const l of limits) {
-    const w = WINDOWS[l.kind]
+    const w = win(l.kind)
     if (!w) continue
     const before = lastPct[l.kind]
     lastPct[l.kind] = l.percentUsed
+    pctAt[l.kind] = Date.now()
     if (before !== undefined && before - l.percentUsed >= 20 && !isQuiet) {
-      $.ui.toast(`${w.name} limit reset (now ${l.percentUsed}%)`)
+      $.ui.toast(`${w.name.replace(/ limit$/, '')} limit reset (now ${l.percentUsed}%)`)
     }
     for (const t of [90, 80]) {
       const key = `${l.kind}:${t}:${l.resetsAt}`
       if (l.percentUsed < t) continue
-      if (!seen.has(key) && !isQuiet) $.ui.toast(`${w.name} limit at ${l.percentUsed}% (resets in ${dur(Date.parse(l.resetsAt ?? '') - Date.now())})`)
+      if (!seen.has(key) && !isQuiet) $.ui.toast(`${w.name.replace(/ limit$/, '')} limit at ${l.percentUsed}% (resets in ${dur(Date.parse(l.resetsAt ?? '') - Date.now())})`)
       seen.add(key)
       break
     }
@@ -145,7 +272,7 @@ function alerts($: any, limits: Limit[], isQuiet: boolean) {
 // turn has moved a window by at least one point). Kept until the next turn starts.
 const FORECAST_MS = 60 * 60e3
 let turn:
-  | { at: number; pct: Record<string, number>; isRunning: boolean; hits: Record<string, { hitAt: number; pct: number }> }
+  | { at: number; pct: Record<string, number>; since: Record<string, number>; isRunning: boolean; hits: Record<string, { hitAt: number; pct: number }> }
   | undefined
 
 function forecast(startPct: number, pct: number, elapsedMs: number, leftMs: number) {
@@ -159,8 +286,10 @@ function predict($: any, limits: Limit[], now: number) {
   if (!turn?.isRunning) return
   for (const l of limits) {
     const start = turn.pct[l.kind]
-    if (!WINDOWS[l.kind] || start === undefined) continue
-    const toFull = forecast(start, l.percentUsed, now - turn.at, Date.parse(l.resetsAt ?? '') - now)
+    if (!win(l.kind) || start === undefined) continue
+    // A scoped (Fable) baseline can be minutes older than the turn: time from its reading.
+    const from = l.kind.startsWith('scoped:') ? Math.min(turn.at, turn.since[l.kind] ?? turn.at) : turn.at
+    const toFull = forecast(start, l.percentUsed, now - from, Date.parse(l.resetsAt ?? '') - now)
     if (toFull === undefined) delete turn.hits[l.kind]
     else turn.hits[l.kind] = { hitAt: now + toFull, pct: l.percentUsed }
   }
@@ -182,11 +311,11 @@ function forecastView({ Box, Text }: any) {
         hits.map(([kind, h]) =>
           turn!.isRunning ? (
             <Text key={kind} color="red">
-              {WINDOWS[kind]!.name}: full in ~{dur(h.hitAt - Date.now())} at this pace ({h.pct}% now)
+              {win(kind)?.name}: full in ~{dur(h.hitAt - Date.now())} at this pace ({h.pct}% now)
             </Text>
           ) : (
             <Text key={kind} dimColor>
-              Last task was on pace to fill {WINDOWS[kind]!.name} ({h.pct}% at last reading)
+              Last task was on pace to fill {win(kind)?.name} ({h.pct}% at last reading)
             </Text>
           ),
         )
@@ -230,8 +359,14 @@ export const register: Register = on => {
     const u = await $.session.usage()
     await refresh($, u)
     alerts($, u.rateLimits, true)
+    hist = ((await $.store.get(HIST_KEY)) ?? {}) as Record<string, number>
+    void record($, u.rateLimits)
     lastTurnAt = await $.clock.now()
     setKeepWarm($, await read($, keepWarm))
+    void readHead($).catch(() => {})
+    void readPlan($).catch(() => {})
+    void fetchScoped($)
+    $.clock.every(5 * 60e3, () => void fetchScoped($))
     // Redraw each minute so session time and countdowns follow the clock.
     $.clock.every(60e3, () => $.ui.invalidate('ui.render'))
     // Older builds may refuse backgroundColor: open again without it.
@@ -241,7 +376,7 @@ export const register: Register = on => {
 
   on('turn.start', async ($, e, next) => {
     if (e.agentId === undefined) {
-      turn = { at: await $.clock.now(), pct: { ...lastPct }, isRunning: true, hits: {} }
+      turn = { at: await $.clock.now(), pct: { ...lastPct }, since: { ...pctAt }, isRunning: true, hits: {} }
       $.ui.invalidate('ui.render')
     }
     return next(e)
@@ -251,6 +386,8 @@ export const register: Register = on => {
     await refresh($, e)
     predict($, e.rateLimits, await $.clock.now())
     alerts($, e.rateLimits, false)
+    void record($, e.rateLimits)
+    void fetchScoped($) // fresher Fable readings while a task runs, still at most once a minute
     return next(e)
   })
 
@@ -259,9 +396,53 @@ export const register: Register = on => {
       turn.isRunning = false
       $.ui.invalidate('ui.render')
     }
+    if ((e as any).agentId === undefined && head.isUltraTurn) {
+      head.isUltraTurn = false
+      $.ui.invalidate('ui.render')
+    }
     lastTurnAt = await $.clock.now()
     await update($, pings, () => 0)
+    void fetchScoped($)
     return next(e)
+  })
+
+  on('turn.step', async function* ($, e, next) {
+    if (e.agentId === undefined) {
+      head.model = e.model
+      head.effort = e.effort // absent on a model without effort: hide it
+      $.ui.invalidate('ui.render')
+    }
+    return yield* next(e)
+  })
+
+  // The engine's reminders: session ultracode on / still on / off, and the per-turn keyword.
+  on('prompt.attachment', async ($, e, next) => {
+    if ((e as any).agentId !== undefined) return next(e) // a subagent's or fork's rows
+    const t = (e as any).type
+    if (t === 'ultra_effort_enter') head.isUltraSession = true
+    else if (t === 'ultra_effort_exit') head.isUltraSession = false
+    else if (t === 'workflow_keyword_request') head.isUltraTurn = true
+    else return next(e)
+    $.ui.invalidate('ui.render')
+    return next(e)
+  })
+
+  // /effort and /model show at once, before the next request confirms them.
+  on('command.run', async ($, e, next) => {
+    if (e.command === 'model' && cache?.isWarm && (cache.expiresAt ?? 0) > Date.now()) {
+      const t = (await read($, usage)).ctxTokens
+      if (t) $.ui.toast(`Switching models drops the warm prompt cache: the next prompt writes ~${tok(t)} tokens again`)
+    }
+    const r = await next(e)
+    if (e.command === 'model') void readHead($).catch(() => {})
+    if (e.command === 'effort') {
+      const a = e.args.trim().toLowerCase()
+      // On waits for the engine's ultra_effort_enter: /effort ultracode can be refused.
+      if (a === 'off' || a === 'ultracode off' || LEVELS.includes(a)) head.isUltraSession = false
+      if (LEVELS.includes(a)) head.effort = a
+      $.ui.invalidate('ui.render')
+    }
+    return r
   })
 
   on('ui.render', { component: 'Pane', requestId: PANE }, async ($, e) => {
@@ -271,8 +452,51 @@ export const register: Register = on => {
     const isOn = await read($, keepWarm)
     const max = await read($, maxPings)
     const limits = u.limits.filter(l => WINDOWS[l.kind])
+    const days = daily(Date.now())
+    const hasHist = Object.keys(hist).length > 1
+    const limitView = (name: string, l: Limit, ms: number) => {
+      const p = pace(l.percentUsed, l.resetsAt, ms)
+      return (
+        <Box key={name} flexDirection="column" marginTop={1}>
+          <Text bold color="cyan">{name}</Text>
+          <Text>
+            <Text color={color(l.percentUsed)}>{bar(l.percentUsed)}</Text> {l.percentUsed}%
+          </Text>
+          {share[l.kind] !== undefined && <Text dimColor>{share[l.kind]}% of the weekly limit</Text>}
+          {p.left !== undefined && <Text dimColor>resets in {dur(p.left)}</Text>}
+          {p.hint && <Text>{p.hint}</Text>}
+          {p.hit && <Text color={p.isHot ? 'red' : 'green'}>{p.hit}</Text>}
+          {l.kind === 'seven_day' && hasHist && (
+            <Text>
+              <Text dimColor>last 7 days </Text>
+              <Text color="cyan">{spark(days)}</Text>
+              <Text dimColor> +{days[6]}% today</Text>
+            </Text>
+          )}
+        </Box>
+      )
+    }
     return (
       <Box flexDirection="column">
+        {head.model && (
+          <Box marginBottom={1} flexDirection="column">
+            <Text>
+              <Text bold color={MODEL_COLOR[modelName(head.model).split(' ')[0]!] as any}>{modelName(head.model)}</Text>
+              {head.effort !== undefined && (
+                <Text>
+                  <Text dimColor> · effort </Text>
+                  <Text color={EFFORT_COLOR[String(head.effort)] as any}>{String(head.effort)}</Text>
+                </Text>
+              )}
+              {(head.isUltraSession || head.isUltraTurn) && <Text bold color={ULTRA}> · ultracode</Text>}
+            </Text>
+            {cache && (cache.isWarm && (cache.expiresAt ?? 0) > Date.now() ? (
+              <Text color="green">cache warm · expires in {dur((cache.expiresAt ?? 0) - Date.now())}</Text>
+            ) : (
+              <Text dimColor>cache cold{cache.recacheTokens ? ` · next prompt writes ~${tok(cache.recacheTokens)}` : ''}</Text>
+            ))}
+          </Box>
+        )}
         <Text bold color="cyan">Context</Text>
         {u.breakdown ? ctxView({ Box, Text, Button }, u.breakdown, openKey, k => update($, open, () => (openKey === k ? '' : k))) : u.ctxPercent === undefined ? (
           <Text dimColor>no reading yet</Text>
@@ -287,21 +511,9 @@ export const register: Register = on => {
         <Box marginTop={1}><Text bold color="cyan">Session cost</Text></Box>
         <Text>{u.costUsd === undefined ? 'n/a' : `$${u.costUsd.toFixed(2)} (estimate)`}</Text>
         {limits.length === 0 && <Text dimColor>No subscription limits yet.</Text>}
-        {limits.map(l => {
-          const w = WINDOWS[l.kind]!
-          const p = pace(l.percentUsed, l.resetsAt, w.ms)
-          return (
-            <Box flexDirection="column" marginTop={1}>
-              <Text bold color="cyan">{w.name}</Text>
-              <Text>
-                <Text color={color(l.percentUsed)}>{bar(l.percentUsed)}</Text> {l.percentUsed}%
-              </Text>
-              {p.left !== undefined && <Text dimColor>resets in {dur(p.left)}</Text>}
-              {p.hint && <Text>{p.hint}</Text>}
-              {p.hit && <Text color={p.isHot ? 'red' : 'green'}>{p.hit}</Text>}
-            </Box>
-          )
-        })}
+        {limits.map(l => limitView(WINDOWS[l.kind]!.name, l, WINDOWS[l.kind]!.ms))}
+        {hasScoped() &&
+          scoped.filter(l => !l.resetsAt || Date.parse(l.resetsAt) > Date.now()).map(l => limitView(win(l.kind)!.name, l, win(l.kind)!.ms))}
         <Box flexDirection="column" marginTop={1}>
           <Text bold color="cyan">Cache keep-alive</Text>
           <Button

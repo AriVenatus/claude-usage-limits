@@ -8,11 +8,14 @@ The images are mockups, not screenshots.
 
 ## Shows
 
+- Model, effort level and ultracode (when on), with prompt cache status
 - Context fill with a full breakdown like `/context`: used categories, autocompact buffer, free space and deferred tools, with tokens and percent of the window
 - Collapsible lists of MCP tools and memory files (click to expand)
 - Session time and estimated session cost
 - Session (5h) and weekly limits: percent used, time to reset, pace hint and projected hit time
-- Toasts at 80% and 90% of a limit, and when a window resets
+- Fable limit on Max and Ultra plans
+- Weekly use per day over the last 7 days
+- Toasts at 80% and 90% of a limit, when a window resets, and before `/model` drops a warm cache
 - A Task forecast section at the bottom: whether the running task, at its pace so far, would hit a limit within the hour
 - A transparent pane background on Claude Code versions that support it
 
