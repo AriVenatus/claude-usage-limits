@@ -12,7 +12,9 @@ jobs:
   release:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0 # the whole history, for the notes since the last tag
 
       - name: Check the tag matches plugin.json
         run: |
@@ -22,7 +24,18 @@ jobs:
             exit 1
           fi
 
+      # Commits go straight to main, so the notes list the commit subjects since the
+      # last tag (version bumps left out); there are no pull requests to build them from.
+      - name: Write the notes
+        run: |
+          prev=$(git describe --tags --abbrev=0 "$GITHUB_REF_NAME^" 2>/dev/null || true)
+          range=${prev:+$prev..}$GITHUB_REF_NAME
+          { git log --no-merges --format='- %s' "$range" | grep -v '^- Bump version' || true
+            if [ -n "$prev" ]; then echo; echo "**Full Changelog**: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/compare/$prev...$GITHUB_REF_NAME"; fi
+          } > notes.md
+          cat notes.md
+
       - name: Create the release
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "$GITHUB_REF_NAME" --title "$GITHUB_REF_NAME" --generate-notes --verify-tag
+        run: gh release create "$GITHUB_REF_NAME" --title "$GITHUB_REF_NAME" --notes-file notes.md --verify-tag
